@@ -110,3 +110,22 @@ test('desktop notifications are on until turned off, per identity', () => {
   // On is the default, so it is not written.
   expect(JSON.parse(readFileSync(path, 'utf8')).identities[self]).toEqual({ conversations: {} })
 })
+
+test('listed conversations are remembered, newest first, until removed', () => {
+  const carol = generateKeypair().address
+  const state = TuiState.load(path, self)
+  state.remember([{ address: bob, last_message_at: 1000 }, { address: carol, last_message_at: 2000 }])
+  // Times only move forward.
+  state.remember([{ address: bob, last_message_at: 500 }])
+  expect(TuiState.load(path, self).remembered()).toEqual([
+    { address: carol, last_message_at: 2000 },
+    { address: bob, last_message_at: 1000 },
+  ])
+
+  state.remove(carol, 2000)
+  expect(TuiState.load(path, self).remembered()).toEqual([{ address: bob, last_message_at: 1000 }])
+  // Newer activity brings it back.
+  state.remember([{ address: carol, last_message_at: 3000 }])
+  expect(state.remembered()[0]).toEqual({ address: carol, last_message_at: 3000 })
+  expect(state.unreadAfter(carol)).toBe(2000)
+})

@@ -17,6 +17,14 @@ export interface ConversationState {
   lastSeen?: number
   /** Its last_message_at when you removed it; newer activity brings it back. */
   removedAt?: number
+  /** The newest last_message_at the server listed, so it stays listed after its messages expire. */
+  lastMessageAt?: number
+}
+
+/** A conversation and when its last message was accepted, as the server lists it. */
+export interface ListedConversation {
+  address: Address
+  last_message_at: number
 }
 
 interface IdentityState {
@@ -44,6 +52,7 @@ function parseConversation(value: unknown): ConversationState | null {
   if (typeof raw.name === 'string' && cleanName(raw.name)) state.name = cleanName(raw.name)
   if (isTime(raw.lastSeen)) state.lastSeen = raw.lastSeen
   if (isTime(raw.removedAt)) state.removedAt = raw.removedAt
+  if (isTime(raw.lastMessageAt)) state.lastMessageAt = raw.lastMessageAt
   return Object.keys(state).length ? state : null
 }
 
@@ -67,8 +76,8 @@ function parseDocument(value: unknown): StateDocument {
 }
 
 /**
- * The TUI's local memory of conversations: names, how far you have read, and
- * which you removed from the list; and whether to notify the desktop. One file holds every identity's state,
+ * The TUI's local memory of conversations: which you have had, names, how far
+ * you have read, and which you removed from the list; and whether to notify the desktop. One file holds every identity's state,
  * keyed by its address so they never mix. Names are private, so the file is
  * written atomically and readable only by you, and never leaves the machine.
  * A missing or corrupt file starts empty. Without a path nothing is saved.
@@ -149,13 +158,39 @@ export class TuiState {
 
   /**
    * Takes a conversation off the list until activity after `lastMessageAt`,
-   * forgetting its name and last-seen. Null, for one without messages,
+   * forgetting its name, last-seen and that you had it. Null, for one without messages,
    * forgets it entirely.
    */
   remove(address: Address, lastMessageAt: number | null): void {
     if (lastMessageAt === null) delete this.mine.conversations[address]
     else this.mine.conversations[address] = { removedAt: lastMessageAt }
     this.save()
+  }
+
+  /**
+   * Remembers the conversations the server lists, so they stay on the list
+   * once their messages expire. Times only move forward; one save for all.
+   */
+  remember(conversations: readonly ListedConversation[]): void {
+    let changed = false
+    for (const { address, last_message_at } of conversations) {
+      const state = this.conversation(address)
+      if ((state?.lastMessageAt ?? -1) >= last_message_at) continue
+      this.mine.conversations[address] = { ...state, lastMessageAt: last_message_at }
+      changed = true
+    }
+    if (changed) this.save()
+  }
+
+  /** The conversations remembered and not removed since, newest first. */
+  remembered(): ListedConversation[] {
+    const remembered: ListedConversation[] = []
+    for (const [address, state] of Object.entries(this.mine.conversations) as [Address, ConversationState][]) {
+      if (state.lastMessageAt !== undefined && !this.isRemoved(address, state.lastMessageAt)) {
+        remembered.push({ address, last_message_at: state.lastMessageAt })
+      }
+    }
+    return remembered.sort((a, b) => b.last_message_at - a.last_message_at)
   }
 
   /** Whether a conversation whose last message was accepted at `lastMessageAt` stays off the list. */

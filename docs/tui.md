@@ -226,8 +226,11 @@ d in the list, or `/remove`, takes a conversation off the list on this device an
 Its messages stay on the server (`/clear` deletes them). It comes back, unnamed, when a new message
 arrives, and only what came after the removal counts as unread.
 
-Names, what you have seen, removals and whether notifications are on are kept in `tui-state.json`
-(see [Files](#files)). Nothing in it leaves the machine, and it is separate from the browser's names.
+The list keeps a conversation after its messages expire or are cleared, showing when it was last
+active, until you remove it.
+
+The conversations you have had, names, what you have seen, removals and whether notifications are on
+are kept in `tui-state.json` (see [Files](#files)). Nothing in it leaves the machine, and it is separate from the browser's names.
 
 ## Share, links and your key
 
@@ -330,7 +333,7 @@ broken, it keeps the last theme rather than flicker.
 | Path | What | Written by |
 |---|---|---|
 | `~/.config/hushhash/identity.json` (or `--identity`, `HUSHHASH_IDENTITY`) | Your private key, mode 0600, shared with the CLI | The welcome screen; the CLI's `init` and `import` |
-| `tui-state.json` beside the identity file | Names, last seen, removed conversations and the notification choice, mode 0600, keyed by address so several identities share it. A missing or unreadable file starts empty | The TUI, atomically |
+| `tui-state.json` beside the identity file | Conversations had, names, last seen, removed conversations and the notification choice, mode 0600, keyed by address so several identities share it. A missing or unreadable file starts empty | The TUI, atomically |
 | `~/.local/state/omarchy/current/theme/colors.toml` | The Omarchy theme | Omarchy; the TUI only reads it |
 | `/usr/bin/hushhash`, `/usr/lib/hushhash/`, `/usr/share/applications/hushhash.desktop` | The [installed app](#install-as-an-omarchy-app) | pacman |
 
