@@ -120,6 +120,8 @@ export class App {
   constructor(private readonly renderer: CliRenderer, private readonly identity: IdentitySession, private readonly options: AppOptions) {
     this.ttl = options.ttl
     this.state = options.state ?? TuiState.memory(identity.address)
+    // Until the server's list arrives.
+    this.conversations = this.state.remembered()
     let saveFailed = false
     this.state.onError = error => {
       // Once: every later change would fail the same way.
@@ -615,11 +617,17 @@ export class App {
       const { conversations: listed } = await this.identity.conversations()
       if (this.stopped) return false
       const known = new Set(listed.map(conversation => conversation.address))
-      // Conversations opened here stay listed before their first message.
-      const local = this.conversations.filter(conversation => !known.has(conversation.address))
       // Removed here, until newer activity.
       const shown = listed.filter(conversation => !this.state.isRemoved(conversation.address, conversation.last_message_at))
-      this.conversations = [...local, ...shown.sort((a, b) => b.last_message_at - a.last_message_at)]
+      this.state.remember(shown)
+      // Conversations had here stay listed once their messages expire, with nothing left unread.
+      const expired = this.state.remembered().filter(conversation => !known.has(conversation.address))
+      for (const { address, last_message_at } of expired) this.unread.forget(address, last_message_at)
+      const had = new Set(expired.map(conversation => conversation.address))
+      // Conversations opened here stay listed before their first message.
+      const opened = this.conversations.filter(conversation =>
+        conversation.last_message_at === null && !known.has(conversation.address) && !had.has(conversation.address))
+      this.conversations = [...opened, ...[...shown, ...expired].sort((a, b) => b.last_message_at - a.last_message_at)]
       this.renderList()
       this.countUnread()
       return true

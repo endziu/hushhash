@@ -887,6 +887,24 @@ test('d removes a conversation from the list until a new message arrives, across
   expect(listRow('Alice')).toBeUndefined()
 }, 15_000)
 
+test('a conversation stays listed after its messages expire, across a restart', async () => {
+  const keypair = generateKeypair()
+  const statePath = tempStatePath()
+  const short = shortAddress(alice.identity.address)
+  await start(null, 32, undefined, { keypair, statePath })
+  await alice.send(keypair.address, 'soon gone')
+  await until(() => unreadShown(short) === '1', 'listed and unread')
+  await quit()
+
+  getDb().query('UPDATE messages SET expires_at = 1').run()
+  await start(null, 32, undefined, { keypair, statePath })
+  await Bun.sleep(300)
+  await setup.renderOnce()
+  expect(listRow(short)).toBeDefined()
+  // Its messages are gone, so nothing in it is unread.
+  expect(unreadShown(short)).toBeNull()
+}, 10_000)
+
 test('/remove closes the open conversation', async () => {
   await start()
   await command('/remove')
