@@ -169,6 +169,10 @@ chat are supported. The CLI cannot subscribe to push notifications, but chat
 suppresses them while attentive (see above). Local conversation labels and
 identity deletion are not implemented in the CLI.
 
+`conversations` keeps listing a conversation after its messages expire or are
+cleared. It remembers them in `tui-state.json` beside the identity file, shared
+with the [full-screen client](tui.md), and leaves out conversations removed there.
+
 The server starts the signed lifetime at the first authenticated opening; an
 unopened message expires 24 hours after acceptance. See
 [domain behavior](domain-behavior.md). The CLI follows server timestamps.

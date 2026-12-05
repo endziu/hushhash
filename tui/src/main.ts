@@ -9,7 +9,7 @@ import { terminalText } from '../../src/cli/terminal-text'
 import { FALLBACK_MESSAGE_LIFETIME } from '../../src/client/lib/message-lifetime'
 import { IdentitySession, OUTDATED } from './identity-session'
 import { FirstRun } from './first-run'
-import { TuiState, statePath } from './state'
+import { LocalState, statePath } from '../../src/cli/state'
 import { App } from './app'
 import { LIFETIME_CHOICES_TEXT, lifetimeLabel, parseLifetime } from './lifetime'
 import { THEME_SETTINGS, parseThemeSetting } from './theme'
@@ -82,7 +82,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
       try {
         identitySession ??= await new FirstRun(renderer, { server, identityPath, theme, desktopTheme }).run()
         if (identitySession) {
-          const state = TuiState.load(statePath(identityPath), identitySession.address)
+          const state = LocalState.load(statePath(identityPath), identitySession.address)
           const app = new App(renderer, identitySession, { server, ttl, partner, theme, desktopTheme, state, identityPath })
           await app.run()
         }

@@ -231,6 +231,7 @@ active, until you remove it.
 
 The conversations you have had, names, what you have seen, removals and whether notifications are on
 are kept in `tui-state.json` (see [Files](#files)). Nothing in it leaves the machine, and it is separate from the browser's names.
+The CLI's `conversations` command reads the same file, so it lists the same conversations.
 
 ## Share, links and your key
 
@@ -333,7 +334,7 @@ broken, it keeps the last theme rather than flicker.
 | Path | What | Written by |
 |---|---|---|
 | `~/.config/hushhash/identity.json` (or `--identity`, `HUSHHASH_IDENTITY`) | Your private key, mode 0600, shared with the CLI | The welcome screen; the CLI's `init` and `import` |
-| `tui-state.json` beside the identity file | Conversations had, names, last seen, removed conversations and the notification choice, mode 0600, keyed by address so several identities share it. A missing or unreadable file starts empty | The TUI, atomically |
+| `tui-state.json` beside the identity file | Conversations had, names, last seen, removed conversations and the notification choice, mode 0600, keyed by address so several identities share it. A missing or unreadable file starts empty | The TUI and the CLI's `conversations`, atomically |
 | `~/.local/state/omarchy/current/theme/colors.toml` | The Omarchy theme | Omarchy; the TUI only reads it |
 | `/usr/bin/hushhash`, `/usr/lib/hushhash/`, `/usr/share/applications/hushhash.desktop` | The [installed app](#install-as-an-omarchy-app) | pacman |
 
@@ -383,7 +384,7 @@ Its own modules, in `tui/src/`:
 | `modals.ts`, `help.ts`, `share.ts`, `key-backup.ts`, `lifetime.ts` | Dialogs: help, share with QR code, key backup, the lifetime picker |
 | `status-bar.ts`, `hints.ts`, `bar.ts` | The top and bottom lines, and dropping parts in a narrow terminal |
 | `toasts.ts` | Notices in the top-right corner |
-| `unread.ts`, `notify.ts`, `state.ts` | Unread counts, notifications and the title, `tui-state.json` |
+| `unread.ts`, `notify.ts` | Unread counts, notifications and the title. `tui-state.json` is read and written by `src/cli/state.ts`, shared with the CLI |
 | `avatar.ts` | Mosaic avatars drawn with half blocks |
 | `theme.ts`, `omarchy-theme.ts` | Palettes and theme settings; reading and watching the Omarchy theme |
 
