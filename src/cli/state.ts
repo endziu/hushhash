@@ -1,6 +1,6 @@
 import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { isCanonicalAddress, type Address } from '../../src/shared/address'
+import { isCanonicalAddress, type Address } from '../shared/address'
 
 /** The longest a conversation name may be, in characters, as in the browser. */
 export const NAME_MAX_LENGTH = 64
@@ -43,6 +43,8 @@ export function statePath(identityPath: string): string {
   return join(dirname(identityPath), 'tui-state.json')
 }
 
+const newestFirst = (a: ListedConversation, b: ListedConversation) => b.last_message_at - a.last_message_at
+
 const isTime = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0
 
 function parseConversation(value: unknown): ConversationState | null {
@@ -76,13 +78,14 @@ function parseDocument(value: unknown): StateDocument {
 }
 
 /**
- * The TUI's local memory of conversations: which you have had, names, how far
- * you have read, and which you removed from the list; and whether to notify the desktop. One file holds every identity's state,
+ * This device's memory of conversations, shared by the TUI and the CLI: which
+ * you have had, names, how far you have read, and which you removed from the
+ * list; and whether to notify the desktop. One file holds every identity's state,
  * keyed by its address so they never mix. Names are private, so the file is
  * written atomically and readable only by you, and never leaves the machine.
  * A missing or corrupt file starts empty. Without a path nothing is saved.
  */
-export class TuiState {
+export class LocalState {
   private readonly document: StateDocument
   private readonly mine: IdentityState
 
@@ -95,19 +98,19 @@ export class TuiState {
   }
 
   /** Reads the state at `path` for `self`. */
-  static load(path: string, self: Address): TuiState {
+  static load(path: string, self: Address): LocalState {
     let document: StateDocument
     try {
       document = parseDocument(JSON.parse(readFileSync(path, 'utf8')))
     } catch {
       document = parseDocument(null)
     }
-    return new TuiState(path, self, document)
+    return new LocalState(path, self, document)
   }
 
   /** State that lives only as long as the app. */
-  static memory(self: Address): TuiState {
-    return new TuiState(null, self, parseDocument(null))
+  static memory(self: Address): LocalState {
+    return new LocalState(null, self, parseDocument(null))
   }
 
   private conversation(address: Address): ConversationState | undefined {
@@ -182,15 +185,35 @@ export class TuiState {
     if (changed) this.save()
   }
 
-  /** The conversations remembered and not removed since, newest first. */
+  /**
+   * The conversations remembered and not removed since, newest first. One seen
+   * before conversations were remembered counts from what you saw of it.
+   */
   remembered(): ListedConversation[] {
     const remembered: ListedConversation[] = []
     for (const [address, state] of Object.entries(this.mine.conversations) as [Address, ConversationState][]) {
-      if (state.lastMessageAt !== undefined && !this.isRemoved(address, state.lastMessageAt)) {
-        remembered.push({ address, last_message_at: state.lastMessageAt })
+      const lastMessageAt = state.lastMessageAt ?? state.lastSeen
+      if (lastMessageAt !== undefined && !this.isRemoved(address, lastMessageAt)) {
+        remembered.push({ address, last_message_at: lastMessageAt })
       }
     }
-    return remembered.sort((a, b) => b.last_message_at - a.last_message_at)
+    return remembered.sort(newestFirst)
+  }
+
+  /**
+   * The server's list as this device shows it, newest first: removed
+   * conversations stay off it, and remembered ones the server no longer lists,
+   * because their messages expired or were cleared, stay on it and are also
+   * returned as `expired`. Remembers what the server listed.
+   */
+  merge(listed: readonly ListedConversation[]): { conversations: ListedConversation[]; expired: ListedConversation[] } {
+    const shown = listed
+      .filter(conversation => !this.isRemoved(conversation.address, conversation.last_message_at))
+      .map(({ address, last_message_at }) => ({ address, last_message_at }))
+    this.remember(shown)
+    const known = new Set(listed.map(conversation => conversation.address))
+    const expired = this.remembered().filter(conversation => !known.has(conversation.address))
+    return { conversations: [...shown, ...expired].sort(newestFirst), expired }
   }
 
   /** Whether a conversation whose last message was accepted at `lastMessageAt` stays off the list. */

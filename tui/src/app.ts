@@ -21,7 +21,7 @@ import { NewMessages, newestAccepted } from './message-view'
 import { Outbox } from './outbox'
 import { followsTerminal, resolveTheme, setTheme, themeName, type ThemeSetting } from './theme'
 import type { DesktopTheme } from './omarchy-theme'
-import { NAME_MAX_LENGTH, TuiState } from './state'
+import { NAME_MAX_LENGTH, LocalState } from '../../src/cli/state'
 import { UnreadCounts, unreadBadge } from './unread'
 import { shareContent } from './share'
 import { keyContent } from './key-backup'
@@ -47,7 +47,7 @@ export interface AppOptions {
   /** How long attention lasts after input in a terminal that has not reported focus. */
   idleMs?: number
   /** Names, last-seen times and removed conversations; default: kept in memory only. */
-  state?: TuiState
+  state?: LocalState
   /** Where the identity file is, for the Key panel. */
   identityPath?: string
   /** Rings the terminal's bell, where it has no desktop notifications; default: writes BEL to stdout. */
@@ -87,7 +87,7 @@ export class App {
   private completionsFor = ''
   /** What the composer held when Esc hid the command list; it stays hidden while that is typed on. */
   private completionDismissed: string | null = null
-  private readonly state: TuiState
+  private readonly state: LocalState
   private readonly unread = new UnreadCounts()
   /** Conversations whose unread count is being fetched. */
   private readonly counting = new Set<Address>()
@@ -119,7 +119,7 @@ export class App {
 
   constructor(private readonly renderer: CliRenderer, private readonly identity: IdentitySession, private readonly options: AppOptions) {
     this.ttl = options.ttl
-    this.state = options.state ?? TuiState.memory(identity.address)
+    this.state = options.state ?? LocalState.memory(identity.address)
     // Until the server's list arrives.
     this.conversations = this.state.remembered()
     let saveFailed = false
@@ -616,18 +616,15 @@ export class App {
     try {
       const { conversations: listed } = await this.identity.conversations()
       if (this.stopped) return false
-      const known = new Set(listed.map(conversation => conversation.address))
-      // Removed here, until newer activity.
-      const shown = listed.filter(conversation => !this.state.isRemoved(conversation.address, conversation.last_message_at))
-      this.state.remember(shown)
+      const { conversations, expired } = this.state.merge(listed)
       // Conversations had here stay listed once their messages expire, with nothing left unread.
-      const expired = this.state.remembered().filter(conversation => !known.has(conversation.address))
       for (const { address, last_message_at } of expired) this.unread.forget(address, last_message_at)
-      const had = new Set(expired.map(conversation => conversation.address))
+      const merged = new Set(conversations.map(conversation => conversation.address))
+      const known = new Set(listed.map(conversation => conversation.address))
       // Conversations opened here stay listed before their first message.
       const opened = this.conversations.filter(conversation =>
-        conversation.last_message_at === null && !known.has(conversation.address) && !had.has(conversation.address))
-      this.conversations = [...opened, ...[...shown, ...expired].sort((a, b) => b.last_message_at - a.last_message_at)]
+        conversation.last_message_at === null && !known.has(conversation.address) && !merged.has(conversation.address))
+      this.conversations = [...opened, ...conversations]
       this.renderList()
       this.countUnread()
       return true

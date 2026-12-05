@@ -10,6 +10,7 @@ import { ChatClient, ClientUpdateRequiredError, applyExpiryUpdate, isMessageAvai
 import { DEFAULT_IDENTITY_HELP, createIdentity, defaultIdentityPath, loadIdentity } from './identity'
 import { FOCUS_REPORTING_OFF, FOCUS_REPORTING_ON, TerminalAttention } from './attention'
 import { terminalText } from './terminal-text'
+import { LocalState, statePath } from './state'
 import { BRACKETED_PASTE_OFF, BRACKETED_PASTE_ON, LINE_BREAK, PasteFilter } from './paste'
 import { parseLiveEvent } from '../shared/live-events'
 import { isEnvelopeParticipant } from '../shared/message-envelope'
@@ -23,7 +24,7 @@ Usage: bun run cli [options] <command> [arguments]
   address                  Print your identity's address (offline)
   export                   Print your private key to stdout (offline)
   register                 Register an existing identity on this server
-  conversations            List conversation partners
+  conversations            List conversations, also ones whose messages expired
   send ADDRESS [TEXT]      Send text; omit TEXT or use - to read stdin
   read ADDRESS             Read the latest 100 messages, oldest first
   watch ADDRESS            Stream history and live messages until Ctrl-C
@@ -374,7 +375,11 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
       await client.register()
       output({ address: identity.address, server: client.origin }, `Registered ${checksumAddress(identity.address)} on ${client.origin}`)
     } else if (command === 'conversations') {
-      const result = await client.conversations()
+      const { conversations: listed } = await client.conversations()
+      // Loaded after the request, so a TUI writing meanwhile loses as little as possible.
+      const state = LocalState.load(statePath(identityPath), identity.address)
+      state.onError = error => console.error(`Could not save conversations: ${terminalText(error instanceof Error ? error.message : String(error))}`)
+      const result = { conversations: state.merge(listed).conversations }
       if (values.json) console.log(JSON.stringify(result))
       else console.log(result.conversations.map(conversation => `${checksumAddress(conversation.address)}  ${new Date(conversation.last_message_at).toISOString()}`).join('\n') || 'No conversations')
     } else if (command === 'send') {

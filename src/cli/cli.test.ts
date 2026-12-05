@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ChatClient, serverName, serverOrigin } from './client'
 import { createIdentity, loadIdentity, parsePrivateKey } from './identity'
+import { LocalState, statePath } from './state'
 import { decrypt } from '../shared/crypto'
 import { createSignedMessageEnvelope } from '../shared/signed-message-envelope'
 import { canonicalMessageAad, verifyDeliveredMessage } from '../shared/message-envelope'
@@ -259,6 +260,36 @@ describe('unchanged server interoperability', () => {
     expect((await alice.read(bob.identity.address)).messages.some(message => message.id === sent.id)).toBe(true)
     await Bun.sleep(5100)
     expect((await alice.read(bob.identity.address)).messages.some(message => message.id === sent.id)).toBe(false)
+  }, 10_000)
+
+  test('conversations stay listed after their messages expire, until removed in the TUI', async () => {
+    const identityPath = join(directory, 'server', 'carol.json')
+    const carol = await createIdentity(identityPath)
+    const run = async (...args: string[]) => {
+      const proc = Bun.spawn([process.execPath, resolve(import.meta.dir, 'main.ts'), '--identity', identityPath, '--server', origin, ...args], {
+        stdout: 'pipe', stderr: 'pipe',
+      })
+      const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
+      expect(stderr).toBe('')
+      expect(code).toBe(0)
+      return stdout
+    }
+    const listed = async () => (JSON.parse(await run('conversations', '--json')) as { conversations: { address: string }[] }).conversations
+    await run('register')
+    await alice.send(carol.address, 'soon gone')
+    const aliceAddress = requireAddress(alice.identity.address)
+    expect((await listed()).map(conversation => conversation.address)).toEqual([aliceAddress])
+
+    const db = new Database(join(directory, 'server', 'chat.db'))
+    try { db.query('UPDATE messages SET expires_at = 1 WHERE recipient = ?').run(requireAddress(carol.address)) }
+    finally { db.close() }
+    expect((await listed()).map(conversation => conversation.address)).toEqual([aliceAddress])
+    expect(await run('conversations')).toContain(checksumAddress(aliceAddress))
+
+    // The TUI shares the state file; a removal there hides it here too.
+    const state = LocalState.load(statePath(identityPath), carol.address)
+    state.remove(aliceAddress, state.remembered()[0]!.last_message_at)
+    expect(await listed()).toEqual([])
   }, 10_000)
 
   test('renews an invalidated session without losing the operation', async () => {

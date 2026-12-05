@@ -7,7 +7,7 @@
 # matters only if this package is ever given to others.
 
 pkgname=hushhash
-pkgver=r431.4aaae0a
+pkgver=r447.eeb24fd
 pkgrel=1
 pkgdesc='End-to-end encrypted chat with disappearing messages, in the terminal'
 arch=('x86_64')

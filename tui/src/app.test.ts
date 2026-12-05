@@ -18,7 +18,7 @@ import { App } from './app'
 import { sidebarWidth } from './sidebar'
 import { PALETTES, setTheme, type Theme, type ThemeSetting } from './theme'
 import type { DesktopTheme } from './omarchy-theme'
-import { TuiState } from './state'
+import { LocalState } from '../../src/cli/state'
 import { HIDDEN_KEY } from './key-backup'
 
 type Setup = Awaited<ReturnType<typeof createTestRenderer>>
@@ -123,7 +123,7 @@ async function start(partner: Address | null | undefined = alice.identity.addres
   if (options.terminal === undefined) {
     setRendererCapabilities(setup.renderer, { rgb: options.truecolor === true, hyperlinks: options.hyperlinks === true })
   }
-  const state = options.statePath ? TuiState.load(options.statePath, keypair.address) : undefined
+  const state = options.statePath ? LocalState.load(options.statePath, keypair.address) : undefined
   app = new App(setup.renderer, identitySession, { server: server.url.origin, ttl: 1800, partner: partner ?? undefined, idleMs, theme: options.theme, desktopTheme: options.desktopTheme, state, identityPath: options.identityPath, bell: () => { bells++ } })
   void app.run()
   await until(() => frame().includes('● connected'), 'live connection')
